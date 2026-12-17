@@ -237,7 +237,9 @@ export class OnnxEngine {
         const globalInputData = new Float32Array(19);
 
         // 填充数据 (不再需要传递 modelBoardSize，因为 modelSize 就是 actualSize)
-        this.fillBinInput(board, color, komi, history, binInputData, size);
+        // One O(N²) pass computes group liberties, reused by input features and move legality.
+        const libertyMap = board.computeLibertyMap();
+        this.fillBinInput(board, color, komi, history, binInputData, size, libertyMap);
         this.fillGlobalInput(history, komi, color, globalInputData);
 
         const tensorsToDispose: ort.Tensor[] = [];
@@ -301,7 +303,7 @@ export class OnnxEngine {
 
             // 提取最佳着手
             // 直接传入 policyData，它已经是正确的大小了
-            const moveInfos = this.extractMoves(policyData, size, board, color, options.temperature ?? 0);
+            const moveInfos = this.extractMoves(policyData, size, board, color, options.temperature ?? 0, libertyMap);
             
             const resultMoves = isMobile ? moveInfos.slice(0, 1) : moveInfos;
 
@@ -349,7 +351,8 @@ export class OnnxEngine {
         komi: number,
         history: { color: Sign; x: number; y: number }[],
         data: Float32Array,
-        size: number // 只需要 actualSize
+        size: number, // 只需要 actualSize
+        libertyMap: Uint16Array
     ) {
         const opp: Sign = pla === 1 ? -1 : 1;
         
@@ -364,8 +367,7 @@ export class OnnxEngine {
         const planeSize = size * size;
         data.fill(1.0, 0, planeSize); 
 
-        // 2. 遍历棋盘设置石子特征（棋串气数按串缓存，避免每个棋子重复 BFS）
-        const libertyCache = new Map<number, number>();
+        // 2. 遍历棋盘设置石子特征（气数来自一次性 O(N²) libertyMap）
         for (let y = 0; y < size; y++) {
             for (let x = 0; x < size; x++) {
                 const c = board.get(x, y);
@@ -376,17 +378,7 @@ export class OnnxEngine {
 
                 // Feature 3-5: Liberties (只有存在石子时才计算)
                 if (c !== 0) {
-                    const cellIdx = y * size + x;
-                    let libs = libertyCache.get(cellIdx);
-                    if (libs === undefined) {
-                        const group = board.getGroup(x, y);
-                        libs = group ? group.liberties.length : 0;
-                        if (group) {
-                            for (const stoneIdx of group.stones) libertyCache.set(stoneIdx, libs);
-                        } else {
-                            libertyCache.set(cellIdx, 0);
-                        }
-                    }
+                    const libs = libertyMap[y * size + x];
                     if (libs === 1) set(3, y, x, 1.0);
                     if (libs === 2) set(4, y, x, 1.0);
                     if (libs === 3) set(5, y, x, 1.0);
@@ -507,7 +499,7 @@ export class OnnxEngine {
         return winProbability * 100;
     }
 
-    private extractMoves(policy: Float32Array, size: number, board: MicroBoard, color: Sign, temperature: number) {
+    private extractMoves(policy: Float32Array, size: number, board: MicroBoard, color: Sign, temperature: number, libertyMap: Uint16Array) {
         // Policy is just a flat array of logits?
         
         // Find max for stability
@@ -535,8 +527,8 @@ export class OnnxEngine {
                 
                 // Only return legal moves with some probability
                 if (p > 0.0001) { // Lower threshold to allow checking more moves
-                     // Use isLegal to check for Suicides and Ko
-                     if (board.isLegal(x, y, color)) { 
+                     // Use O(1) precomputed liberty map check for suicides / captures
+                     if (board.isLegalFast(x, y, color, libertyMap)) { 
                           moves.push({
                              x, y,
                              prior: p,

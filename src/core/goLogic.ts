@@ -208,16 +208,16 @@ export const calculateModelScore = (
 export const calculateTerritory = (board: BoardState): { black: Point[]; white: Point[] } => {
   const size = board.length;
   const territory = { black: [] as Point[], white: [] as Point[] };
-  const visited = new Set<string>();
-  const key = (x: number, y: number) => `${x},${y}`;
+  const visited = new Set<number>();
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      if (board[y][x] || visited.has(key(x, y))) continue;
+      const startIdx = y * size + x;
+      if (board[y][x] || visited.has(startIdx)) continue;
       const region: Point[] = [];
       let touchesBlack = false;
       let touchesWhite = false;
       const stack: Point[] = [{ x, y }];
-      visited.add(key(x, y));
+      visited.add(startIdx);
       while (stack.length) {
         const p = stack.pop()!;
         region.push(p);
@@ -226,9 +226,12 @@ export const calculateTerritory = (board: BoardState): { black: Point[]; white: 
           if (stone) {
             if (stone.color === 'black') touchesBlack = true;
             if (stone.color === 'white') touchesWhite = true;
-          } else if (!visited.has(key(n.x, n.y))) {
-            visited.add(key(n.x, n.y));
-            stack.push(n);
+          } else {
+            const nIdx = n.y * size + n.x;
+            if (!visited.has(nIdx)) {
+              visited.add(nIdx);
+              stack.push(n);
+            }
           }
         }
       }

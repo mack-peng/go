@@ -1,4 +1,5 @@
 import { attemptMove, calculateScore, createBoard, getBoardHash } from '../src/core/goLogic';
+import { MicroBoard } from '../src/ai/micro-board';
 import { generateSGF, parseSGF, parseTsumego } from '../src/core/sgf';
 import { TSUMEGO_RAW } from '../src/data/tsumego';
 import type { BoardState, Player } from '../src/types';
@@ -96,6 +97,45 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
     else console.log('tsumego parse failed:', level.id);
   }
   check('all 8 tsumego levels parse', okCount === TSUMEGO_RAW.length && okCount === 8, okCount);
+}
+
+// 8. fast legality matches reference legality on random boards
+{
+  let seed = 123456789;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  let mismatches = 0;
+  let checked = 0;
+  for (let trial = 0; trial < 60; trial++) {
+    const size = [9, 13, 19][trial % 3];
+    const mb = new MicroBoard(size);
+    for (let i = 0; i < size * size; i++) {
+      const r = rnd();
+      if (r < 0.16) mb.board[i] = 1;
+      else if (r < 0.32) mb.board[i] = -1;
+    }
+    if (trial % 5 === 0) {
+      for (let i = 0; i < size * size; i++) {
+        if (mb.board[i] === 0) {
+          mb.ko = i;
+          break;
+        }
+      }
+    }
+    const libMap = mb.computeLibertyMap();
+    for (let idx = 0; idx < size * size; idx++) {
+      if (mb.board[idx] !== 0) continue;
+      const x = idx % size;
+      const y = Math.floor(idx / size);
+      for (const color of [1, -1] as const) {
+        checked++;
+        if (mb.isLegal(x, y, color) !== mb.isLegalFast(x, y, color, libMap)) mismatches++;
+      }
+    }
+  }
+  check('MicroBoard isLegalFast matches isLegal', mismatches === 0 && checked > 0, { checked, mismatches });
 }
 
 if (failures > 0) {

@@ -159,6 +159,56 @@ export class MicroBoard {
         return true;
     }
 
+    /** One O(N²) pass: liberty count for every stone cell (same value for a connected group). */
+    computeLibertyMap(): Uint16Array {
+        const total = this.size * this.size;
+        const libertyMap = new Uint16Array(total);
+        const visited = new Uint8Array(total);
+        for (let idx = 0; idx < total; idx++) {
+            if (this.board[idx] === 0 || visited[idx]) continue;
+            const x = idx % this.size;
+            const y = Math.floor(idx / this.size);
+            const group = this.getGroup(x, y);
+            if (!group) continue;
+            const libs = Math.min(group.liberties.length, 65535);
+            for (const stoneIdx of group.stones) {
+                libertyMap[stoneIdx] = libs;
+                visited[stoneIdx] = 1;
+            }
+        }
+        return libertyMap;
+    }
+
+    /** O(1) legality check using a previously built liberty map (same semantics as isLegal, ko excepted). */
+    isLegalFast(x: number, y: number, color: Sign, libertyMap: Uint16Array): boolean {
+        if (!this.isValid(x, y)) return false;
+        const idx = this.idx(x, y);
+        if (this.board[idx] !== 0) return false;
+        if (idx === this.ko) return false;
+        const opponent = color === 1 ? -1 : 1;
+        let hasEmptyNeighbor = false;
+        let ownGroupHasLiberty = false;
+        const neighbors = [
+            { x: x - 1, y },
+            { x: x + 1, y },
+            { x, y: y - 1 },
+            { x, y: y + 1 },
+        ];
+        for (const n of neighbors) {
+            if (!this.isValid(n.x, n.y)) continue;
+            const nIdx = this.idx(n.x, n.y);
+            const val = this.board[nIdx];
+            if (val === 0) {
+                hasEmptyNeighbor = true;
+            } else if (val === opponent) {
+                if (libertyMap[nIdx] === 1) return true; // captures a group whose only liberty is (x,y)
+            } else if (libertyMap[nIdx] > 1) {
+                ownGroupHasLiberty = true;
+            }
+        }
+        return hasEmptyNeighbor || ownGroupHasLiberty;
+    }
+
     isLegal(x: number, y: number, color: Sign): boolean {
         if (!this.isValid(x, y) || this.board[this.idx(x, y)] !== 0) return false;
         const idx = this.idx(x, y);
