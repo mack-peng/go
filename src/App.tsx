@@ -260,7 +260,7 @@ const App = () => {
   const startGame = useCallback(
     (nextMode: GameMode, sizeOverride?: BoardSize) => {
       const size = sizeOverride ?? settingsRef.current.boardSize;
-      ai.stopThinking();
+      ai.resetAI();
       setMode(nextMode);
       const fresh = createBoard(size);
       boardRef.current = fresh;
@@ -305,7 +305,7 @@ const App = () => {
     if (ai.isThinking || resultRef.current) return;
     const hist = [...historyRef.current];
     if (hist.length === 0) return;
-    ai.stopThinking();
+    ai.resetAI();
     if (modeRef.current === 'PvP') {
       hist.pop();
     } else {
@@ -404,7 +404,7 @@ const App = () => {
       setSgfMessage({ kind: 'error', text: parsed.error });
       return;
     }
-    ai.stopThinking();
+    ai.resetAI();
     const { board: importedBoard, currentPlayer: importedTurn, boardSize: importedSize, history: importedHistory, blackCaptures: bCaps, whiteCaptures: wCaps } = parsed;
     updateSettings({ boardSize: importedSize });
     const lastHist = importedHistory[importedHistory.length - 1];

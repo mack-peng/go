@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { AchievementDef, Difficulty, GameMode, Player, ProfileData } from '../types';
 
 const STORAGE_KEY = 'cute-go:profile';
@@ -83,6 +83,8 @@ export const buildGoReportText = (input: RecordGoGameInput): string => {
 export const useLocalProfile = () => {
   const [profile, setProfile] = useState<ProfileData>(loadProfile);
   const [unlockedQueue, setUnlockedQueue] = useState<AchievementDef[]>([]);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   const unlockIn = (next: ProfileData, id: string, out: AchievementDef[]) => {
     if (next.unlocked.includes(id)) return;
@@ -92,43 +94,43 @@ export const useLocalProfile = () => {
   };
 
   const recordGame = useCallback((input: RecordGoGameInput) => {
+    const prev = profileRef.current;
     const newly: AchievementDef[] = [];
-    setProfile((prev) => {
-      const isPvP = input.mode === 'PvP';
-      const userWon = isPvP ? input.winner !== null : input.winner === input.userColor;
-      const userLost = !isPvP && input.winner !== null && input.winner !== input.userColor;
-      const next: ProfileData = {
-        ...prev,
-        games: prev.games + 1,
-        wins: prev.wins + (isPvP ? (input.winner ? 1 : 0) : userWon ? 1 : 0),
-        losses: prev.losses + (userLost ? 1 : 0),
-        currentStreak: userWon ? prev.currentStreak + 1 : 0,
-        bestStreak: Math.max(prev.bestStreak, userWon ? prev.currentStreak + 1 : prev.bestStreak),
-        lastReport: buildGoReportText(input),
-      };
-      if (next.games >= 1) unlockIn(next, 'first-game', newly);
-      if (userWon) unlockIn(next, 'first-win', newly);
-      if (input.firstMoveCenter) unlockIn(next, 'tengen', newly);
-      if (input.maxCapturesByUser >= 20) unlockIn(next, 'big-eater', newly);
-      if (userWon && input.score) {
-        const diff = Math.abs(input.score.black - input.score.white);
-        if (diff === 0.5) unlockIn(next, 'half-point', newly);
-      }
-      saveProfile(next);
-      return next;
-    });
+    const isPvP = input.mode === 'PvP';
+    const userWon = isPvP ? input.winner !== null : input.winner === input.userColor;
+    const userLost = !isPvP && input.winner !== null && input.winner !== input.userColor;
+    const next: ProfileData = {
+      ...prev,
+      games: prev.games + 1,
+      wins: prev.wins + (isPvP ? (input.winner ? 1 : 0) : userWon ? 1 : 0),
+      losses: prev.losses + (userLost ? 1 : 0),
+      currentStreak: userWon ? prev.currentStreak + 1 : 0,
+      bestStreak: Math.max(prev.bestStreak, userWon ? prev.currentStreak + 1 : prev.bestStreak),
+      lastReport: buildGoReportText(input),
+    };
+    if (next.games >= 1) unlockIn(next, 'first-game', newly);
+    if (userWon) unlockIn(next, 'first-win', newly);
+    if (input.firstMoveCenter) unlockIn(next, 'tengen', newly);
+    if (input.maxCapturesByUser >= 20) unlockIn(next, 'big-eater', newly);
+    if (userWon && input.score) {
+      const diff = Math.abs(input.score.black - input.score.white);
+      if (diff === 0.5) unlockIn(next, 'half-point', newly);
+    }
+    saveProfile(next);
+    profileRef.current = next;
+    setProfile(next);
     if (newly.length > 0) setUnlockedQueue((q) => [...q, ...newly]);
   }, []);
 
   const recordTsumegoSolved = useCallback((levelId: string) => {
+    const prev = profileRef.current;
+    if (prev.tsumegoCompleted.includes(levelId)) return;
     const newly: AchievementDef[] = [];
-    setProfile((prev) => {
-      if (prev.tsumegoCompleted.includes(levelId)) return prev;
-      const next: ProfileData = { ...prev, tsumegoCompleted: [...prev.tsumegoCompleted, levelId] };
-      if (next.tsumegoCompleted.length >= 3) unlockIn(next, 'tsumego-3', newly);
-      saveProfile(next);
-      return next;
-    });
+    const next: ProfileData = { ...prev, tsumegoCompleted: [...prev.tsumegoCompleted, levelId] };
+    if (next.tsumegoCompleted.length >= 3) unlockIn(next, 'tsumego-3', newly);
+    saveProfile(next);
+    profileRef.current = next;
+    setProfile(next);
     if (newly.length > 0) setUnlockedQueue((q) => [...q, ...newly]);
   }, []);
 
