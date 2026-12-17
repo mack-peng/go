@@ -125,16 +125,25 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
       });
       if (cancelled) return;
 
-      const legal = analysis.moves.filter((m) => {
-        if (m.x === -1 || m.y === -1) return true;
-        return attemptMove(board, m.x, m.y, color, previousHash) !== null;
-      });
-      let pool = legal;
-      if (difficulty !== 'Hard' && legal.some((m) => m.x >= 0)) {
-        pool = legal.filter((m) => m.x >= 0);
-      }
       const maxPool = difficulty === 'Easy' ? 8 : difficulty === 'Medium' ? 3 : 1;
-      const top = pool.slice(0, maxPool);
+      const top: typeof analysis.moves = [];
+      let passCandidate: (typeof analysis.moves)[number] | null = null;
+      for (const m of analysis.moves) {
+        if (m.x < 0 || m.y < 0) {
+          if (difficulty === 'Hard' && top.length === 0) {
+            top.push(m);
+            break;
+          }
+          if (!passCandidate) passCandidate = m;
+          continue;
+        }
+        if (top.length >= maxPool) break;
+        if (attemptMove(board, m.x, m.y, color, previousHash) !== null) {
+          top.push(m);
+          if (top.length >= maxPool) break;
+        }
+      }
+      if (top.length === 0 && passCandidate) top.push(passCandidate);
       let chosen = top[0];
       if (top.length > 1 && cfg.temperature > 0) {
         const weights = top.map((m, i) => {

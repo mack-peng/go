@@ -139,8 +139,9 @@ export const calculateScore = (
       visited.add(idx);
       let touchesBlack = false;
       let touchesWhite = false;
-      while (queue.length) {
-        const p = queue.shift()!;
+      let head = 0;
+      while (head < queue.length) {
+        const p = queue[head++];
         region.push(p);
         for (const n of getNeighbors(p, size)) {
           const nIdx = n.y * size + n.x;

@@ -364,7 +364,8 @@ export class OnnxEngine {
         const planeSize = size * size;
         data.fill(1.0, 0, planeSize); 
 
-        // 2. 遍历棋盘设置石子特征
+        // 2. 遍历棋盘设置石子特征（棋串气数按串缓存，避免每个棋子重复 BFS）
+        const libertyCache = new Map<number, number>();
         for (let y = 0; y < size; y++) {
             for (let x = 0; x < size; x++) {
                 const c = board.get(x, y);
@@ -375,7 +376,17 @@ export class OnnxEngine {
 
                 // Feature 3-5: Liberties (只有存在石子时才计算)
                 if (c !== 0) {
-                    const libs = board.getLiberties(x, y);
+                    const cellIdx = y * size + x;
+                    let libs = libertyCache.get(cellIdx);
+                    if (libs === undefined) {
+                        const group = board.getGroup(x, y);
+                        libs = group ? group.liberties.length : 0;
+                        if (group) {
+                            for (const stoneIdx of group.stones) libertyCache.set(stoneIdx, libs);
+                        } else {
+                            libertyCache.set(cellIdx, 0);
+                        }
+                    }
                     if (libs === 1) set(3, y, x, 1.0);
                     if (libs === 2) set(4, y, x, 1.0);
                     if (libs === 3) set(5, y, x, 1.0);
