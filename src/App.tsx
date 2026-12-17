@@ -524,7 +524,7 @@ const App = () => {
             </div>
           </div>
         )}
-        {showSGF && <SGFModal tab={sgfTab} setTab={setSgfTab} text={sgfText} setText={setSgfText} message={sgfMessage} onImport={importSGF} onExport={exportSGF} onClose={() => setShowSGF(false)} />}
+        {showSGF && <SGFModal tab={sgfTab} setTab={setSgfTab} text={sgfText} setText={setSgfText} message={sgfMessage} onImport={importSGF} onExport={exportSGF} onClose={() => setShowSGF(false)} currentSgf={generateSGF(history.map((h) => ({ currentPlayer: h.currentPlayer, lastMove: h.lastMove })), board.length, 7.5)} />}
         {modalLayer}
       </div>
     );
